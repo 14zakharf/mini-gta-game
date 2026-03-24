@@ -1,0 +1,419 @@
+<!DOCTYPE html>
+<html>
+<head>
+<title>Mini GTA City v10</title>
+
+<style>
+body { margin:0; overflow:hidden; }
+
+#info{
+position:absolute;
+top:10px;
+left:10px;
+background:white;
+padding:10px;
+font-family:Arial;
+}
+</style>
+
+</head>
+
+<body>
+
+<div id="info">
+Клікни мишкою 🎯<br>
+WASD — рух<br>
+Space — стрибок<br>
+E — сісти / вийти з машини 🚗
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+
+<script>
+
+let scene, camera, renderer;
+
+let player;
+let cars = [];
+let currentCar = null;
+let inCar = false;
+
+let yaw = 0;
+
+let keys = {};
+
+let velocityY = 0;
+let gravity = -0.01;
+let canJump = true;
+
+const ROAD_SIZE = 20;
+const BLOCK_SIZE = 120;
+
+init();
+animate();
+
+function init(){
+
+scene = new THREE.Scene();
+scene.background = new THREE.Color(0x87CEEB);
+
+camera = new THREE.PerspectiveCamera(
+75,
+window.innerWidth/window.innerHeight,
+0.1,
+5000
+);
+
+renderer = new THREE.WebGLRenderer();
+renderer.setSize(window.innerWidth,window.innerHeight);
+document.body.appendChild(renderer.domElement);
+
+// світло
+scene.add(new THREE.AmbientLight(0xffffff,0.6));
+
+const sun = new THREE.DirectionalLight(0xffffaa,1);
+sun.position.set(500,800,500);
+scene.add(sun);
+
+// земля
+const ground = new THREE.Mesh(
+new THREE.PlaneGeometry(4000,4000),
+new THREE.MeshStandardMaterial({color:0x228822})
+);
+
+ground.rotation.x=-Math.PI/2;
+scene.add(ground);
+
+// дороги
+createRoadGrid();
+
+// гравець
+createPlayer();
+
+// місто
+createCity();
+
+// машини
+createParking();
+
+// мишка
+document.body.addEventListener("click",()=>{
+document.body.requestPointerLock();
+});
+
+document.addEventListener("mousemove",e=>{
+
+if(document.pointerLockElement===document.body){
+
+yaw -= e.movementX*0.002;
+
+}
+
+});
+
+// клавіші
+document.addEventListener("keydown",e=>{
+
+keys[e.key.toLowerCase()]=true;
+
+if(e.code==="Space" && canJump && !inCar){
+
+velocityY=0.25;
+canJump=false;
+
+}
+
+if(e.key.toLowerCase()==="e"){
+
+toggleCar();
+
+}
+
+});
+
+document.addEventListener("keyup",e=>{
+keys[e.key.toLowerCase()]=false;
+});
+
+}
+
+// 🛣️ ДОРОГИ
+function createRoadGrid(){
+
+for(let i=-1500;i<=1500;i+=BLOCK_SIZE){
+
+let roadH=new THREE.Mesh(
+new THREE.BoxGeometry(4000,0.1,ROAD_SIZE),
+new THREE.MeshStandardMaterial({color:0x333333})
+);
+
+roadH.position.set(0,0.05,i);
+scene.add(roadH);
+
+let roadV=new THREE.Mesh(
+new THREE.BoxGeometry(ROAD_SIZE,0.1,4000),
+new THREE.MeshStandardMaterial({color:0x333333})
+);
+
+roadV.position.set(i,0.05,0);
+scene.add(roadV);
+
+}
+
+}
+
+// 🧍 ГРАВЕЦЬ
+function createPlayer(){
+
+player=new THREE.Mesh(
+new THREE.BoxGeometry(1,2,1),
+new THREE.MeshStandardMaterial({color:0x0000ff})
+);
+
+player.position.y=1;
+
+scene.add(player);
+
+}
+
+// 🏢 МІСТО (будинки не на дорозі)
+function createCity(){
+
+for(let x=-1400;x<=1400;x+=BLOCK_SIZE){
+for(let z=-1400;z<=1400;z+=BLOCK_SIZE){
+
+createBuilding(
+x + BLOCK_SIZE/2,
+z + BLOCK_SIZE/2
+);
+
+}
+}
+
+}
+
+function createBuilding(x,z){
+
+let height=20+Math.random()*30;
+
+// зовнішні стіни
+const building=new THREE.Mesh(
+new THREE.BoxGeometry(60,height,60),
+new THREE.MeshStandardMaterial({
+color:Math.random()*0xffffff
+})
+);
+
+building.position.set(
+x,
+height/2,
+z
+);
+
+scene.add(building);
+
+// внутрішні стіни
+const inner=new THREE.Mesh(
+new THREE.BoxGeometry(54,height,54),
+new THREE.MeshStandardMaterial({
+color:0xffffff,
+side:THREE.BackSide
+})
+);
+
+inner.position.set(
+x,
+height/2,
+z
+);
+
+scene.add(inner);
+
+// двері
+const door=new THREE.Mesh(
+new THREE.BoxGeometry(8,10,1),
+new THREE.MeshStandardMaterial({
+color:0x552200
+})
+);
+
+door.position.set(
+x,
+5,
+z+30
+);
+
+scene.add(door);
+
+}
+
+// 🅿️ ПАРКОВКИ
+function createParking(){
+
+for(let p=0;p<60;p++){
+
+let px=Math.random()*2400-1200;
+let pz=Math.random()*2400-1200;
+
+for(let i=0;i<5;i++){
+
+createCar(
+px+i*7,
+pz
+);
+
+}
+
+}
+
+}
+
+// 🚗 МАШИНА
+function createCar(x,z){
+
+const car=new THREE.Group();
+
+// кузов
+const body=new THREE.Mesh(
+new THREE.BoxGeometry(2.5,1,5),
+new THREE.MeshStandardMaterial({
+color:Math.random()*0xffffff
+})
+);
+
+body.position.y=1.2;
+
+car.add(body);
+
+// колеса
+for(let i=-1;i<=1;i+=2){
+for(let j=-1;j<=1;j+=2){
+
+const wheel=new THREE.Mesh(
+new THREE.CylinderGeometry(0.5,0.5,0.6,16),
+new THREE.MeshStandardMaterial({color:0x000000})
+);
+
+wheel.rotation.z=Math.PI/2;
+
+wheel.position.set(
+i*1.2,
+0.5,
+j*1.8
+);
+
+car.add(wheel);
+
+}
+}
+
+car.position.set(x,0,z);
+
+scene.add(car);
+
+cars.push(car);
+
+}
+
+// 🚗 СІСТИ В МАШИНУ
+function toggleCar(){
+
+for(let car of cars){
+
+let dist=player.position.distanceTo(car.position);
+
+if(dist<3){
+
+inCar=!inCar;
+currentCar=car;
+
+// гравець сідає В машину
+player.position.y=2;
+
+break;
+
+}
+
+}
+
+}
+
+// 🎮 РУХ
+function movePlayer(){
+
+let speed=inCar?0.8:0.3;
+
+let forward=new THREE.Vector3(
+-Math.sin(yaw),
+0,
+-Math.cos(yaw)
+);
+
+player.rotation.y=yaw;
+
+if(keys["w"])
+player.position.add(forward.clone().multiplyScalar(speed));
+
+if(keys["s"])
+player.position.add(forward.clone().multiplyScalar(-speed));
+
+// гравітація
+if(!inCar){
+
+velocityY+=gravity;
+player.position.y+=velocityY;
+
+if(player.position.y<=1){
+
+player.position.y=1;
+velocityY=0;
+canJump=true;
+
+}
+
+}
+
+// машина їде разом
+if(inCar && currentCar){
+
+currentCar.position.copy(player.position);
+currentCar.position.y=0;
+
+currentCar.rotation.y=yaw;
+
+}
+
+}
+
+// 🎥 КАМЕРА
+function updateCamera(){
+
+let offset=new THREE.Vector3(
+Math.sin(yaw)*10,
+5,
+Math.cos(yaw)*10
+);
+
+camera.position.copy(
+player.position.clone().add(offset)
+);
+
+camera.lookAt(player.position);
+
+}
+
+function animate(){
+
+requestAnimationFrame(animate);
+
+movePlayer();
+updateCamera();
+
+renderer.render(scene,camera);
+
+}
+
+</script>
+
+</body>
+</html>
